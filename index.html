@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Stasiun Cuaca IoT</title>
+
+  <!-- Favicon placeholder to prevent 404 -->
+  <link rel="icon" href="data:;base64,=">
+  <!-- Link ke CSS -->
+  <link rel="stylesheet" href="style.css">  
+
+  <!-- Bootstrap CSS -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Paho MQTT Client -->
+  <script src="https://cdn.jsdelivr.net/npm/paho-mqtt@1.1.0/paho-mqtt.min.js"></script>
+  <script>
+    // Alias agar Paho.MQTT.Client tetap berfungsi
+    if (window.Paho && !Paho.MQTT) {
+      Paho.MQTT = Paho;
+    }
+  </script>
+</head>
+
+<body class="bg-dark">
+  <div class="container p-4">
+    <!-- Header -->
+    <header class="header mb-4">
+      <div
+        style="font-family: 'Quicksand', sans-serif;"
+        class="d-flex justify-content-center align-items-center"
+      >
+        <h1 class="text-white me-3">🌦 STASIUN CUACA IoT</h1>
+        <img
+          src="fisikatrans.png"
+          alt="Logo UPI FPMIPA"
+          class="header-logo me-3"
+        />
+      </div>
+      <div class="running-text bg-info p-3 rounded mt-3">
+        <div class="text-content text-white">
+          🕒 Update Terakhir: <span class="update-time">-</span>&nbsp;
+          <span class="badge bg-secondary connection-status">Tidak Terhubung</span>&nbsp;|&nbsp;
+          © FISIKA UPI 2025&nbsp;&nbsp;
+          🕒 Update Terakhir: <span class="update-time">-</span>&nbsp;
+          <span class="badge bg-secondary connection-status">Tidak Terhubung</span>&nbsp;|&nbsp;
+          © FISIKA UPI 2025
+        </div>
+      </div>
+    </header>
+
+    <!-- Sensor Cards -->
+    <div align="center" class="row row-cols-1 row-cols-md-3 g-4 mb-4">
+      <div class="col">
+        <div
+          class="card sensor-card shadow"
+          data-bs-toggle="modal"
+          data-bs-target="#soilTempModal"
+        >
+          <div class="card-body">
+            <h5 class="card-title">🌡 Suhu Tanah</h5>
+            <h2 class="display-3" id="soil-temp">-</h2><span class="text-muted">°C</span>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <div
+          class="card sensor-card shadow"
+          data-bs-toggle="modal"
+          data-bs-target="#soilHumidityModal"
+        >
+          <div class="card-body">
+            <h5 class="card-title">💧 Kelembaban Tanah</h5>
+            <h2 class="display-3" id="soil-humidity">-</h2><span class="text-muted">%</span>
+          </div>
+        </div>
+      </div>
+
+
+      <div class="col">
+        <div
+          class="card sensor-card shadow"
+          data-bs-toggle="modal"
+          data-bs-target="#soilPHModal"
+        >
+          <div class="card-body">
+            <h5 class="card-title">⚗️ pH Tanah</h5>
+            <h2 class="display-3" id="soil-ph">-</h2>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+  <div
+    class="card sensor-card shadow"
+    data-bs-toggle="modal"
+    data-bs-target="#luxModal" >
+    <div class="card-body">
+      <h5 class="card-title">☀️ Intensitas Cahaya</h5> 
+      <h2 class="display-3" id="lux">-</h2><span class="text-muted">lux</span> 
+    </div>
+  </div>
+</div>
+    </div>
+
+    <!-- Grafik Utama -->
+    <div class="card shadow mb-4">
+      <div class="card-body">
+        <h5 class="card-title">📈 Grafik Gabungan Sensor</h5>
+        <div class="chart-container" style="height:300px;">
+          <canvas id="sensorChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Grafik per Sensor -->
+    <div class="row g-4 mb-4">
+      <div class="col-md-6">
+        <div class="card shadow sensor-gray-card">
+          <div class="card-body">
+            <h5 class="card-title">📈 Grafik Suhu Tanah</h5>
+            <div class="chart-container" style="height:200px;">
+              <canvas id="chart-soil-temp"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card shadow sensor-gray-card">
+          <div class="card-body">
+            <h5 class="card-title">📈 Grafik Kelembaban Tanah</h5>
+            <div class="chart-container" style="height:200px;">
+              <canvas id="chart-soil-humidity"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card shadow sensor-gray-card">
+          <div class="card-body">
+            <h5 class="card-title">📈 Grafik pH Tanah</h5>
+            <div class="chart-container" style="height:200px;">
+              <canvas id="chart-soil-ph"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card shadow sensor-gray-card">
+          <div class="card-body">
+            <h5 class="card-title">📈 Grafik Intensitas Cahaya</h5>
+            <div class="chart-container" style="height:200px;">
+              <canvas id="chart-lux"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal-detail (Suhu Tanah) -->
+    <div
+      class="modal fade"
+      id="soilTempModal"
+      tabindex="-1"
+      aria-labelledby="soilTempModalLabel"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="soilTempModalLabel">
+              <span class="sensor-icon">🌡</span> Detail Suhu Tanah
+            </h5>
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+              aria-label="Tutup"
+            ></button>
+          </div>
+          <div class="modal-body">
+            <h2 class="text-center">
+              <span id="modal-soil-temp">-</span>
+              <small class="text-muted">°C</small>
+            </h2>
+            <p>
+              Suhu tanah adalah parameter penting untuk pertumbuhan tanaman.
+              Suhu optimal untuk kebanyakan tanaman adalah antara 15°C hingga 25°C.
+            </p>
+            <div class="chart-container" style="height:200px;">
+              <canvas id="modal-chart-soil-temp"></canvas>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-bs-dismiss="modal"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal-detail (Kelembaban Tanah) -->
+    <div
+      class="modal fade"
+      id="soilHumidityModal"
+      tabindex="-1"
+      aria-labelledby="soilHumidityModalLabel"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="soilHumidityModalLabel">
+              <span class="sensor-icon">💧</span> Detail Kelembaban Tanah
+            </h5>
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+              aria-label="Tutup"
+            ></button>
+          </div>
+          <div class="modal-body">
+            <h2 class="text-center">
+              <span id="modal-soil-humidity">-</span>
+              <small class="text-muted">%</small>
+            </h2>
+            <p>
+              Kelembaban tanah mempengaruhi ketersediaan air dan nutrisi bagi tanaman.
+              Idealnya antara 30% hingga 50%.
+            </p>
+            <div class="chart-container" style="height:200px;">
+              <canvas id="modal-chart-soil-humidity"></canvas>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-bs-dismiss="modal"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal-detail (pH Tanah) -->
+    <div
+      class="modal fade"
+      id="soilPHModal"
+      tabindex="-1"
+      aria-labelledby="soilPHModalLabel"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="soilPHModalLabel">
+              <span class="sensor-icon">⚗️</span> Detail pH Tanah
+            </h5>
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+              aria-label="Tutup"
+            ></button>
+          </div>
+          <div class="modal-body">
+            <h2 class="text-center">
+              <span id="modal-soil-ph">-</span>
+            </h2>
+            <p>
+              pH tanah mempengaruhi ketersediaan nutrisi untuk tanaman.
+              Idealnya antara 6.0 hingga 7.0.
+            </p>
+            <div class="chart-container" style="height:200px;">
+              <canvas id="modal-chart-soil-ph"></canvas>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-bs-dismiss="modal"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal-detail (Intesitas Cahaya) -->
+    <div
+      class="modal fade"
+      id="luxModal"
+      tabindex="-1"
+      aria-labelledby="rainTodayModalLabel"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="rainTodayModalLabel">
+              <span class="sensor-icon">🌧</span> Detail Intensitas Cahaya
+            </h5>
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+              aria-label="Tutup"
+            ></button>
+          </div>
+          <div class="modal-body">
+            <h2 class="text-center">
+              <span id="modal-lux">-</span> <small class="text-muted">lux</small>
+            </h2>
+            <div class="chart-container" style="height:200px;">
+              <canvas id="modal-chart-lux"></canvas>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-bs-dismiss="modal"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // SALIN SEMUA KODE DI BLOK INI
+window.addEventListener('load', () => {
+  const MAX = 20; // Jumlah data maksimum di grafik
+  
+  // Fungsi bantu untuk membuat grafik
+  const makeChart = (id, label) =>
+    new Chart(document.getElementById(id).getContext('2d'), {
+      type: 'line',
+      data: { labels: [], datasets: [{ label, data: [], tension: 0.3 }] },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+
+  // === 1. INISIALISASI GRAFIK (HANYA 4 SENSOR) ===
+  
+  // Inisialisasi chart utama
+  const mainChart = makeChart('sensorChart', 'Gabungan Sensor');
+  mainChart.data.datasets = [
+    { label: 'Suhu Tanah (°C)', data: [], tension: 0.3 },
+    { label: 'Kelembaban Tanah (%)', data: [], tension: 0.3 },
+    { label: 'pH Tanah', data: [], tension: 0.3 },
+    { label: 'Intensitas Cahaya (lux)', data: [], tension: 0.3 } // BARU
+  ];
+
+  // Chart per-sensor
+  const chartSoilTemp = makeChart('chart-soil-temp', 'Suhu Tanah (°C)');
+  const chartSoilHumidity = makeChart('chart-soil-humidity', 'Kelembaban Tanah (%)');
+  const chartSoilPH = makeChart('chart-soil-ph', 'pH Tanah');
+  const chartLux = makeChart('chart-lux', 'Intensitas Cahaya (lux)'); // BARU
+
+  // Chart modal
+  const modalChartSoilTemp = makeChart('modal-chart-soil-temp', 'Suhu Tanah (°C)');
+  const modalChartSoilHumidity = makeChart('modal-chart-soil-humidity', 'Kelembaban Tanah (%)');
+  const modalChartSoilPH = makeChart('modal-chart-soil-ph', 'pH Tanah');
+  const modalChartLux = makeChart('modal-chart-lux', 'Intensitas Cahaya (lux)'); // BARU
+
+  // Fungsi bantu update chart
+  const updateChart = (chart, t, v) => {
+    chart.data.labels.push(t);
+    chart.data.datasets[0].data.push(v);
+    if (chart.data.labels.length > MAX) {
+      chart.data.labels.shift();
+      chart.data.datasets[0].data.shift();
+    }
+    chart.update();
+  };
+
+  // Update status koneksi
+  function updateConnectionStatus(isConnected) {
+    document.querySelectorAll('.connection-status').forEach(el => {
+      el.textContent = isConnected ? 'TERHUBUNG' : 'TIDAK TERHUBUNG';
+      el.classList.toggle('bg-success', isConnected);
+      el.classList.toggle('bg-secondary', !isConnected);
+    });
+  }
+
+  // === 2. FUNGSI UPDATE TAMPILAN (HANYA 4 SENSOR) ===
+  function updateDisplay(data, timestamp) {
+    const now = timestamp; // Menggunakan waktu dari ThingSpeak
+    document.querySelectorAll('.update-time').forEach(el => el.textContent = now);
+
+    // Konversi data ke string
+    const st = data.soilTemp.toFixed(1);
+    const sm = data.soilMoist.toFixed(1);
+    const ph = data.soilPH.toFixed(2);
+    const lx = data.lux.toFixed(1); // BARU
+
+    // Update kartu utama
+    document.getElementById('soil-temp').textContent = st;
+    document.getElementById('soil-humidity').textContent = sm;
+    document.getElementById('soil-ph').textContent = ph;
+    document.getElementById('lux').textContent = lx; // BARU
+
+    // Update modal
+    document.getElementById('modal-soil-temp').textContent = st;
+    document.getElementById('modal-soil-humidity').textContent = sm;
+    document.getElementById('modal-soil-ph').textContent = ph;
+    document.getElementById('modal-lux').textContent = lx; // BARU
+
+    // Update chart utama
+    const vals = [data.soilTemp, data.soilMoist, data.soilPH, data.lux];
+    vals.forEach((v, i) => {
+      mainChart.data.labels.push(now);
+      mainChart.data.datasets[i].data.push(v);
+      if (mainChart.data.labels.length > MAX) {
+        mainChart.data.labels.shift();
+        mainChart.data.datasets[i].data.shift();
+      }
+    });
+    mainChart.update();
+
+    // Update chart per-sensor
+    updateChart(chartSoilTemp, now, data.soilTemp);
+    updateChart(chartSoilHumidity, now, data.soilMoist);
+    updateChart(chartSoilPH, now, data.soilPH);
+    updateChart(chartLux, now, data.lux); // BARU
+
+    // Update chart modal
+    updateChart(modalChartSoilTemp, now, data.soilTemp);
+    updateChart(modalChartSoilHumidity, now, data.soilMoist);
+    updateChart(modalChartSoilPH, now, data.soilPH);
+    updateChart(modalChartLux, now, data.lux); // BARU
+  }
+
+  // === 3. FUNGSI PENGAMBIL DATA THINGSPEAK ===
+  function ambilDataDariThingSpeak() {
+    
+    // !!! GANTI DENGAN CHANNEL ID ANDA !!!
+    const channelID = "3160463"; 
+    
+    // !!! GANTI DENGAN READ API KEY ANDA !!!
+    // (Buka Channel ThingSpeak > tab "API Keys" > Salin "Read API Key")
+    const readAPIKey = "XT6EQV06R472I2AR";
+    
+    const url = `https://api.thingspeak.com/channels/${channelID}/feeds/last.json?api_key=${readAPIKey}`;
+
+    fetch(url)
+      .then(response => response.json())
+      .then(data => {
+        // Cek jika data dan field1 ada
+        if (data && data.field1) {
+          
+          // Menerjemahkan data ThingSpeak berdasarkan file .ino Anda:
+          // field1 = pH
+          // field2 = Kelembapan Tanah
+          // field3 = Suhu Tanah
+          // field4 = Lux
+          
+          const dataSensor = {
+            soilPH:    parseFloat(data.field1),
+            soilMoist: parseFloat(data.field2),
+            soilTemp:  parseFloat(data.field3),
+            lux:       parseFloat(data.field4) // BARU
+          };
+
+          const waktuUpdate = new Date(data.created_at).toLocaleTimeString('id-ID');
+          
+          updateDisplay(dataSensor, waktuUpdate);
+          updateConnectionStatus(true); // Set status jadi "TERHUBUNG"
+          
+        } else {
+          updateConnectionStatus(false);
+        }
+      })
+      .catch(error => {
+        console.error("Gagal mengambil data ThingSpeak:", error);
+        updateConnectionStatus(false);
+      });
+  }
+
+  // === 4. JALANKAN FUNGSI ===
+  
+  // Panggil sekali saat halaman pertama kali dibuka
+  ambilDataDariThingSpeak();
+
+  // Atur agar fungsi dipanggil ulang setiap 20 detik (sesuai .ino Anda)
+  setInterval(ambilDataDariThingSpeak, 20000); 
+});
+  </script>
+
+  <!-- Bootstrap Bundle JS -->
+  <script
+    src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"
+  ></script>
+</body>
+</html>
